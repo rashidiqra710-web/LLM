@@ -1,50 +1,50 @@
 import streamlit as st
 from sentence_transformers import SentenceTransformer, util
 
-MODEL_ID = "rashidiqra/minilm-stsb"
+st.set_page_config(page_title="Semantic Similarity and Search")
 
 @st.cache_resource
 def load_model():
-    return SentenceTransformer(MODEL_ID)
+    return SentenceTransformer("rashidiqra/minilm-stsb")
 
 model = load_model()
 
-st.title("Semantic Similarity and Search (fine-tuned MiniLM)")
+st.title("Semantic Similarity and Search")
+st.caption("Model loaded from the Hugging Face Hub: rashidiqra/minilm-stsb")
+
 tab1, tab2 = st.tabs(["Similarity", "Search"])
 
-# ---------- Tab 1: Similarity ----------
 with tab1:
     s1 = st.text_input("Sentence 1", "A man is playing a guitar.")
     s2 = st.text_input("Sentence 2", "Someone is playing an instrument.")
-    if st.button("Compute similarity"):
+    if s1.strip() and s2.strip():
         emb = model.encode([s1, s2], convert_to_tensor=True)
         score = util.cos_sim(emb[0], emb[1]).item()
         st.metric("Cosine similarity", f"{score:.3f}")
 
-# ---------- Tab 2: Search ----------
-DEFAULT_DOCS = """How to reset your password
-Change your email address in account settings
-Our support team is open from Monday to Friday
-How to download your invoice
-Pricing plans for small teams
-How to delete your account permanently
-Contact support by live chat
-Update your payment method
-How to enable two-factor login
-Report a bug or a problem with the app"""
-
 with tab2:
-    docs_text = st.text_area("Paste about ten sentences (one per line)", DEFAULT_DOCS, height=260)
-    query = st.text_input("Query", "I forgot my password")
+    text = st.text_area(
+        "Paste about ten sentences (one per line)",
+        "How do I reset my password?\n"
+        "Where can I download my invoice?\n"
+        "How do I change my email address?\n"
+        "The app crashes when I open settings.\n"
+        "How can I cancel my subscription?\n"
+        "I forgot my login details.\n"
+        "How do I contact support?\n"
+        "Can I update my billing information?\n"
+        "The website is very slow today.\n"
+        "How do I delete my account?",
+        height=250,
+    )
+    query = st.text_input("Query", "I cannot log in")
     if st.button("Search"):
-        docs = [d.strip() for d in docs_text.splitlines() if d.strip()]
-        if not docs or not query.strip():
-            st.warning("Please enter some sentences and a query.")
+        sentences = [l.strip() for l in text.splitlines() if l.strip()]
+        if not sentences or not query.strip():
+            st.warning("Enter some sentences and a query.")
         else:
-            doc_emb = model.encode(docs, convert_to_tensor=True)
-            q_emb = model.encode(query, convert_to_tensor=True)
-            scores = util.cos_sim(q_emb, doc_emb)[0]
-            top = scores.topk(min(3, len(docs)))
-            st.subheader("Top 3 closest sentences")
-            for rank, (s, i) in enumerate(zip(top.values.tolist(), top.indices.tolist()), start=1):
-                st.write(f"**{rank}. {docs[i]}**  (score: {s:.3f})")
+            corpus_emb = model.encode(sentences, convert_to_tensor=True)
+            query_emb = model.encode(query, convert_to_tensor=True)
+            hits = util.semantic_search(query_emb, corpus_emb, top_k=min(3, len(sentences)))[0]
+            for rank, h in enumerate(hits, 1):
+                st.write(f"**{rank}.** {sentences[h['corpus_id']]}  \nScore: {h['score']:.3f}")
